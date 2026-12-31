@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+artifacts/
+docs/*
+!docs/branch-and-bound.md
+*.jsonl
+.pytest_cache/
+.ruff_cache/
+dist/
