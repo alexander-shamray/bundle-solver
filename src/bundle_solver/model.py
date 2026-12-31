@@ -5,6 +5,12 @@ from dataclasses import dataclass
 from typing import Protocol
 
 
+def _require_int(value: object, what: str) -> None:
+    # `type(value) is int` and not isinstance: True and False are ints to isinstance.
+    if type(value) is not int:
+        raise ValueError(f"{what} must be an integer, got {value!r}")
+
+
 @dataclass(frozen=True)
 class Bundle:
     """A set of items that yields a saving each time it is taken."""
@@ -17,11 +23,13 @@ class Bundle:
         # A frozen dataclass blocks plain assignment, hence object.__setattr__.
         # The copy keeps later changes to the caller's dict out of the bundle.
         object.__setattr__(self, "items", dict(self.items))
+        _require_int(self.saving, f"bundle {self.id!r}: saving")
         if self.saving <= 0:
             raise ValueError(f"bundle {self.id!r}: saving must be positive, got {self.saving}")
         if not self.items:
             raise ValueError(f"bundle {self.id!r}: must use at least one item")
         for item, quantity in self.items.items():
+            _require_int(quantity, f"bundle {self.id!r}: quantity of {item!r}")
             if quantity <= 0:
                 raise ValueError(
                     f"bundle {self.id!r}: quantity of {item!r} must be positive, got {quantity}"
@@ -40,6 +48,7 @@ class Problem:
         object.__setattr__(self, "stock", dict(self.stock))
         object.__setattr__(self, "bundles", tuple(self.bundles))
         for item, quantity in self.stock.items():
+            _require_int(quantity, f"stock of {item!r}")
             if quantity < 0:
                 raise ValueError(f"stock of {item!r} must not be negative, got {quantity}")
         seen: set[str] = set()

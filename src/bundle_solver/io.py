@@ -14,16 +14,42 @@ from pathlib import Path
 from bundle_solver.model import Bundle, Problem
 
 
+def _mapping(value: object, what: str) -> Mapping:
+    if not isinstance(value, Mapping):
+        raise TypeError(f"{what} must be an object, got {type(value).__name__}")
+    return value
+
+
+def _text(value: object, what: str) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{what} must be a string, got {type(value).__name__}")
+    return value
+
+
 def problem_from_dict(data: Mapping) -> Problem:
     """Build a problem from parsed JSON. Raises ValueError when it is not one."""
+    # The shapes are checked here: dict() in the model would accept a list of
+    # pairs. The numbers are checked by the model itself.
     try:
-        bundles = [Bundle(b["id"], b["saving"], b["items"]) for b in data["bundles"]]
-        return Problem(data["stock"], bundles, data.get("id", ""))
+        data = _mapping(data, "a problem")
+        if not isinstance(data["bundles"], list):
+            raise TypeError(f"'bundles' must be an array, got {type(data['bundles']).__name__}")
+        bundles = [
+            Bundle(
+                _text(_mapping(b, "a bundle")["id"], "a bundle's 'id'"),
+                b["saving"],
+                _mapping(b["items"], "a bundle's 'items'"),
+            )
+            for b in data["bundles"]
+        ]
+        return Problem(
+            _mapping(data["stock"], "'stock'"), bundles, _text(data.get("id", ""), "'id'")
+        )
     except KeyError as error:
         raise ValueError(f"missing key {error.args[0]!r}") from error
-    except (TypeError, AttributeError) as error:
-        # Wrong shapes: a list where an object is expected, a string for a number.
-        raise ValueError(f"not a problem: {error}") from error
+    except TypeError as error:
+        # One exception type for every way a line can fail to be a problem.
+        raise ValueError(str(error)) from error
 
 
 def problem_to_dict(problem: Problem) -> dict:
@@ -42,22 +68,24 @@ def read_problems(path: str | Path) -> Iterator[Problem]:
 
     A bad line raises ValueError naming the file and the line number.
     """
-    # "utf-8-sig" reads plain UTF-8 too and drops a byte order mark if present.
-    with open(path, encoding="utf-8-sig") as file:
-        for number, line in enumerate(file, start=1):
-            if not line.strip():
-                continue
+    # Bytes are decoded line by line, so that a line in another encoding is
+    # reported with its number like any other bad line.
+    with open(path, "rb") as file:
+        for number, raw in enumerate(file, start=1):
             try:
-                yield problem_from_dict(json.loads(line))
-            except ValueError as error:  # json.JSONDecodeError is a ValueError
+                # "utf-8-sig" drops the byte order mark a file may start with.
+                line = raw.decode("utf-8-sig" if number == 1 else "utf-8")
+                if line.strip():
+                    yield problem_from_dict(json.loads(line))
+            except ValueError as error:  # covers bad UTF-8 and bad JSON too
                 raise ValueError(f"{path}, line {number}: {error}") from error
 
 
 def write_problems(path: str | Path, problems: Iterable[Problem]) -> None:
     """Write the problems, one compact JSON object per line."""
+    # Every line is built before the file is opened: opening empties the file,
+    # and `problems` may be a generator still reading from that same file.
+    lines = [json.dumps(problem_to_dict(p), separators=(",", ":")) + "\n" for p in problems]
     # newline="\n" stops Windows from turning line ends into "\r\n".
     with open(path, "w", encoding="utf-8", newline="\n") as file:
-        file.writelines(
-            json.dumps(problem_to_dict(problem), separators=(",", ":")) + "\n"
-            for problem in problems
-        )
+        file.writelines(lines)
