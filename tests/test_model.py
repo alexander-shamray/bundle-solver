@@ -36,3 +36,13 @@ def test_make_solution_and_feasibility():
     assert not is_feasible(p, Solution({"b": 2}, 21))
     assert not is_feasible(p, Solution({"x": 1}, 0))
     assert not is_feasible(p, Solution({"b": -1}, -10))
+
+
+@pytest.mark.parametrize("value", [2.0, 2.5, True, "2", None, float("nan")])
+def test_savings_and_quantities_must_be_integers(value):
+    with pytest.raises(ValueError, match="integer"):
+        Bundle("b", value, {"a": 1})
+    with pytest.raises(ValueError, match="integer"):
+        Bundle("b", 1, {"a": value})
+    with pytest.raises(ValueError, match="integer"):
+        Problem({"a": value}, [])
